@@ -1,0 +1,593 @@
+<!doctype html>
+<html lang="km">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Lab ផាន់ សុផុន — Medical Laboratory Report System</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            colors: {
+              brand: {
+                50: '#eef9fb', 100: '#d4eef3', 200: '#a9dde8', 300: '#74c5d8',
+                400: '#3fa9c4', 500: '#1f8aae', 600: '#176e90', 700: '#155773',
+                800: '#16485f', 900: '#143d4f'
+              }
+            },
+            fontFamily: {
+              khm: ['"Noto Sans Khmer"', '"Battambang"', 'system-ui', 'sans-serif']
+            }
+          }
+        }
+      }
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Khmer:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+      :root { font-family: 'Noto Sans Khmer', 'Inter', system-ui, sans-serif; }
+      body { margin: 0; background: #f1f5f9; font-family: 'Noto Sans Khmer', 'Inter', sans-serif; }
+      input, select, textarea, button { font-family: 'Noto Sans Khmer', 'Inter', sans-serif; }
+
+      /* ===== Report paper (A4) ===== */
+      .report-paper {
+        width: 210mm;
+        min-height: 297mm;
+        padding: 14mm 14mm;
+        box-sizing: border-box;
+        font-size: 12px;
+        color: #1e293b;
+        background: #fff;
+        font-family: 'Noto Sans Khmer', 'Inter', sans-serif;
+      }
+      .report-header h1 { font-size: 18px; }
+      .section-title {
+        background: #155773; color: #fff; font-size: 11px; font-weight: 700;
+        letter-spacing: 0.05em; padding: 4px 8px; border-radius: 3px 3px 0 0;
+      }
+      .report-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+      .report-table th {
+        background: #eef9fb; color: #155773; font-weight: 600; text-align: left;
+        padding: 4px 8px; border: 1px solid #a9dde8; font-size: 10px; text-transform: uppercase;
+      }
+      .report-table th:nth-child(n+2) { text-align: center; }
+      .report-table td { padding: 3px 8px; border: 1px solid #cbd5e1; }
+      .report-table tbody tr:nth-child(even) { background: #f8fafc; }
+      .abnormal { color: #dc2626; font-weight: 700; }
+      .positive { color: #dc2626; font-weight: 700; }
+      .negative { color: #059669; font-weight: 600; }
+      .abnormal-input { border-color: #dc2626 !important; background: #fef2f2 !important; }
+
+      /* ===== Print ===== */
+      @media print {
+        @page { size: A4; margin: 0; }
+        html, body { background: #fff !important; margin: 0 !important; padding: 0 !important; }
+        .no-print { display: none !important; }
+        #app { max-width: none !important; margin: 0 !important; padding: 0 !important; }
+        main { display: block !important; max-width: none !important; padding: 0 !important; margin: 0 !important; }
+        .report-paper {
+          width: 210mm !important; min-height: 297mm !important; margin: 0 !important;
+          box-shadow: none !important; border-radius: 0 !important; padding: 14mm !important;
+          page-break-after: always;
+        }
+        .report-table { font-size: 10px; }
+        .report-header h1 { font-size: 16px; }
+      }
+
+      @media screen and (max-width: 1024px) {
+        .report-paper { width: 100%; min-height: auto; padding: 10mm 8mm; }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script>
+      const HEMATOLOGY = [
+        { key: 'wbc',  name: 'WBC',     unit: 'g/l',  ref: '4.0 - 10.0' },
+        { key: 'lymp', name: 'Lymph#',  unit: 'g/l',  ref: '0.6 - 4.1' },
+        { key: 'mid',  name: 'Mid#',    unit: 'g/l',  ref: '0.1 - 0.8' },
+        { key: 'gran', name: 'Gran#',   unit: 'g/l',  ref: '2.0 - 7.8' },
+        { key: 'lyp',  name: 'Lymph%',  unit: '%',    ref: '20.0 - 50.0' },
+        { key: 'mip',  name: 'Mid%',    unit: '%',    ref: '1.0 - 15.0' },
+        { key: 'grp',  name: 'Gran%',   unit: '%',    ref: '50.0 - 70.0' },
+        { key: 'hgb',  name: 'HGB',     unit: 'g/dl', ref: '11.0 - 16.0' },
+        { key: 'rbc',  name: 'RBC',     unit: 'g/l',  ref: '3.50 - 5.50' },
+        { key: 'hct',  name: 'HCT',     unit: '%',    ref: '36.0 - 48.0' },
+        { key: 'mcv',  name: 'MCV',     unit: 'fl',   ref: '80.0 - 100' },
+        { key: 'mch',  name: 'MCH',     unit: 'fl',   ref: '27.0 - 34.0' },
+        { key: 'mchc', name: 'MCHC',    unit: 'g/dl', ref: '32.0 - 36.0' },
+        { key: 'rdwcv',name: 'RDW-CV',  unit: '%',    ref: '11.0 - 16.0' },
+        { key: 'rdwsd',name: 'RDW-SD',  unit: 'fl',   ref: '35.0 - 56.0' },
+        { key: 'plt',  name: 'PLT',     unit: 'g/l',  ref: '100 - 300' }
+      ];
+      const BIOCHIMIE = [
+        { key: 'glycemia',    name: 'Glycemia',    unit: 'mg/dl', ref: '75 - 115' },
+        { key: 'cholesterol', name: 'Cholesterol', unit: 'mg/dl', ref: '60 - 200' },
+        { key: 'uricacid',    name: 'Uric Acid',   unit: 'mg/dl', ref: '4.0 - 7.0' }
+      ];
+      const SEROLOGY = [
+        { key: 'hcv',     name: 'HCV' },
+        { key: 'hbsab',   name: 'HBs Ab' },
+        { key: 'hbsag',   name: 'HBs Ag' },
+        { key: 'covidab', name: 'Covid-19 Ab' },
+        { key: 'hiv',     name: 'HIV' },
+        { key: 'hpylori', name: 'H. Pylori' }
+      ];
+      const SEROLOGY_OPTIONS = ['—', 'Negative', 'Positive'];
+
+      function parseRef(ref) {
+        const m = ref.replace(/[()]/g, '').split(/\s*-\s*/);
+        if (m.length !== 2) return null;
+        const lo = parseFloat(m[0]), hi = parseFloat(m[1]);
+        if (isNaN(lo) || isNaN(hi)) return null;
+        return { lo, hi };
+      }
+      function isAbnormal(value, ref) {
+        const v = parseFloat(value);
+        if (isNaN(v)) return false;
+        const r = parseRef(ref);
+        return r ? (v < r.lo || v > r.hi) : false;
+      }
+      function escapeHtml(s) {
+        return String(s ?? '').replace(/[&<>"']/g, c =>
+          ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+      }
+      function todayStr() {
+        const d = new Date();
+        const tz = d.getTimezoneOffset() * 60000;
+        return new Date(d - tz).toISOString().slice(0, 10);
+      }
+
+      // ===== Patient database =====
+      const DB_KEY = 'labPatientsDB';
+      function loadDB() {
+        try { return JSON.parse(localStorage.getItem(DB_KEY) || '[]'); } catch { return []; }
+      }
+      function saveDB(db) {
+        try { localStorage.setItem(DB_KEY, JSON.stringify(db)); } catch {}
+      }
+      function nextSampleId(db) {
+        if (!db.length) return 1;
+        return Math.max(...db.map(p => parseInt(p.sampleId) || 0)) + 1;
+      }
+
+      function emptyResults() {
+        return {
+          hematology: {}, biochimie: {}, serology: {}
+        };
+      }
+      function blankForm(sampleId) {
+        return {
+          date: todayStr(), name: '', age: '', gender: 'ប្រុស',
+          prescriber: '', sampleId: String(sampleId),
+          ...emptyResults()
+        };
+      }
+
+      let state = blankForm(1);
+      let searchQuery = '';
+
+      function applyFormToState(form) {
+        state = { ...blankForm(nextSampleId(loadDB())), ...structuredClone(form) };
+      }
+
+      // ===== Rendering =====
+      function render() {
+        const app = document.getElementById('app');
+        app.innerHTML = `
+          <div class="min-h-screen bg-slate-100 font-khm text-slate-800">
+            <header class="no-print sticky top-0 z-10 bg-brand-600 text-white shadow-md">
+              <div class="mx-auto max-w-6xl px-4 py-4 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-3">
+                  ${logoSvg(40)}
+                  <div>
+                    <h1 class="text-lg sm:text-xl font-semibold leading-tight">Lab ផាន់ សុផុន</h1>
+                    <p class="text-xs text-brand-100">Medical Laboratory Report Management</p>
+                  </div>
+                </div>
+                <div class="flex items-center gap-2 flex-wrap">
+                  <button id="newBtn" class="px-3 py-2 rounded-lg text-sm bg-blue-600 hover:bg-blue-700 text-white font-medium transition shadow-sm">New Patient (+)</button>
+                  <button id="saveBtn" class="px-3 py-2 rounded-lg text-sm bg-emerald-600 hover:bg-emerald-700 text-white font-semibold transition shadow-sm">Save Patient</button>
+                  <button id="printBtn" class="px-4 py-2 rounded-lg text-sm bg-white text-brand-700 font-semibold hover:bg-brand-50 transition shadow">Print Report</button>
+                </div>
+              </div>
+            </header>
+
+            <main class="mx-auto max-w-6xl px-4 py-6 grid gap-6 lg:grid-cols-5">
+              <section class="no-print lg:col-span-2 space-y-5">
+                <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
+                  <div class="relative">
+                    <input id="search" type="text" value="${escapeHtml(searchQuery)}" placeholder="Search by Name or Sample ID..."
+                      class="w-full rounded-lg border border-slate-300 pl-9 pr-3 py-2 text-sm focus:ring-2 focus:ring-brand-400 focus:border-brand-400 outline-none">
+                    <svg class="absolute left-2.5 top-2.5 w-4 h-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35M11 19a8 8 0 100-16 8 8 0 000 16z"/></svg>
+                  </div>
+                </div>
+
+                <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+                  <h2 class="text-sm font-semibold uppercase tracking-wide text-brand-600 mb-4">Patient Information</h2>
+                  <div class="grid grid-cols-2 gap-3">
+                    <label class="col-span-2 block">
+                      <span class="text-xs font-medium text-slate-600">កាលបរិច្ឆេទ / Date</span>
+                      <input id="f_date" type="date" value="${escapeHtml(state.date)}" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-brand-400 focus:border-brand-400 outline-none">
+                    </label>
+                    <label class="col-span-2 block">
+                      <span class="text-xs font-medium text-slate-600">ឈ្មោះ / Name</span>
+                      <input id="f_name" type="text" value="${escapeHtml(state.name)}" placeholder="Patient name" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-brand-400 focus:border-brand-400 outline-none">
+                    </label>
+                    <label class="block">
+                      <span class="text-xs font-medium text-slate-600">អាយុ / Age</span>
+                      <input id="f_age" type="number" min="0" value="${escapeHtml(state.age)}" placeholder="Age" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-brand-400 focus:border-brand-400 outline-none">
+                    </label>
+                    <label class="block">
+                      <span class="text-xs font-medium text-slate-600">ភេទ / Gender</span>
+                      <select id="f_gender" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white focus:ring-2 focus:ring-brand-400 focus:border-brand-400 outline-none">
+                        ${['ប្រុស','ស្រី'].map(g => `<option ${state.gender===g?'selected':''}>${g}</option>`).join('')}
+                      </select>
+                    </label>
+                    <label class="block">
+                      <span class="text-xs font-medium text-slate-600">ស្នើដោយ / Prescriber</span>
+                      <input id="f_prescriber" type="text" value="${escapeHtml(state.prescriber)}" placeholder="Doctor" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:ring-2 focus:ring-brand-400 focus:border-brand-400 outline-none">
+                    </label>
+                    <label class="block">
+                      <span class="text-xs font-medium text-slate-600">លេខកូដវិភាគ / Sample ID</span>
+                      <input id="f_sampleId" type="text" value="${escapeHtml(state.sampleId)}" readonly disabled
+                        class="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm bg-slate-100 text-slate-500 font-semibold cursor-not-allowed outline-none">
+                    </label>
+                  </div>
+                </div>
+
+                ${resultsPanel('Hematology (Cell Blood Count)', 'hematology', HEMATOLOGY, 'number')}
+                ${resultsPanel('Biochimie', 'biochimie', BIOCHIMIE, 'number')}
+                ${serologyPanel()}
+
+                ${patientTable()}
+              </section>
+
+              <section class="lg:col-span-3">
+                ${reportPreview()}
+              </section>
+            </main>
+
+            <footer class="no-print text-center text-xs text-slate-400 py-6">
+              Lab ផាន់ សុផុន — Patient database stored locally in your browser.
+            </footer>
+          </div>
+        `;
+        attachListeners();
+      }
+
+      function logoSvg(size) {
+        return `
+          <svg width="${size}" height="${size}" viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg" aria-label="Medical cross logo">
+            <circle cx="24" cy="24" r="22" fill="#dc2626" stroke="#fff" stroke-width="2"/>
+            <rect x="20" y="8" width="8" height="32" rx="2" fill="#fff"/>
+            <rect x="8" y="20" width="32" height="8" rx="2" fill="#fff"/>
+          </svg>
+        `;
+      }
+
+      function resultsPanel(title, group, tests, inputType) {
+        return `
+          <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+            <h2 class="text-sm font-semibold uppercase tracking-wide text-brand-600 mb-4">${title}</h2>
+            <div class="space-y-2">
+              ${tests.map(t => `
+                <div class="grid grid-cols-12 items-center gap-2">
+                  <label class="col-span-4 text-xs font-medium text-slate-700">${t.name}</label>
+                  <input data-group="${group}" data-key="${t.key}" type="${inputType}" step="any" inputmode="decimal"
+                    value="${escapeHtml(state[group][t.key] ?? '')}" placeholder="—"
+                    class="col-span-4 rounded-lg border border-slate-300 px-2 py-1.5 text-sm focus:ring-2 focus:ring-brand-400 focus:border-brand-400 outline-none">
+                  <span class="col-span-4 text-[11px] text-slate-500 truncate">${t.unit} · (${t.ref})</span>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      }
+
+      function serologyPanel() {
+        return `
+          <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+            <h2 class="text-sm font-semibold uppercase tracking-wide text-brand-600 mb-4">Serology</h2>
+            <div class="space-y-2">
+              ${SEROLOGY.map(t => `
+                <div class="grid grid-cols-12 items-center gap-2">
+                  <label class="col-span-4 text-xs font-medium text-slate-700">${t.name}</label>
+                  <select data-group="serology" data-key="${t.key}" class="col-span-8 rounded-lg border border-slate-300 px-2 py-1.5 text-sm bg-white focus:ring-2 focus:ring-brand-400 focus:border-brand-400 outline-none">
+                    ${SEROLOGY_OPTIONS.map(o => `<option ${state.serology[t.key]===o?'selected':''}>${o}</option>`).join('')}
+                  </select>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      }
+
+      function patientTable() {
+        const db = loadDB();
+        const q = searchQuery.trim().toLowerCase();
+        const filtered = q ? db.filter(p =>
+          (p.name || '').toLowerCase().includes(q) ||
+          String(p.sampleId).toLowerCase().includes(q)
+        ) : db;
+        const rows = filtered.length ? filtered.map(p => `
+          <tr class="hover:bg-slate-50">
+            <td class="px-2 py-1.5 font-mono text-xs">${escapeHtml(p.sampleId)}</td>
+            <td class="px-2 py-1.5 text-xs font-medium">${escapeHtml(p.name || '—')}</td>
+            <td class="px-2 py-1.5 text-xs">${escapeHtml(p.date || '')}</td>
+            <td class="px-2 py-1.5 text-right whitespace-nowrap">
+              <button data-view="${p.sampleId}" class="text-xs px-2 py-1 rounded bg-brand-100 text-brand-700 hover:bg-brand-200 transition">View</button>
+              <button data-del="${p.sampleId}" class="text-xs px-2 py-1 rounded bg-red-100 text-red-700 hover:bg-red-200 transition ml-1">Delete</button>
+            </td>
+          </tr>
+        `).join('') : `<tr><td colspan="4" class="px-2 py-4 text-center text-xs text-slate-400">No saved patients.</td></tr>`;
+        return `
+          <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+            <div class="flex items-center justify-between mb-3">
+              <h2 class="text-sm font-semibold uppercase tracking-wide text-brand-600">Patient History</h2>
+              <span class="text-[11px] text-slate-400">${db.length} record${db.length===1?'':'s'}</span>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left">
+                <thead>
+                  <tr class="border-b border-slate-200 text-[11px] uppercase text-slate-500">
+                    <th class="px-2 py-1.5">ID</th><th class="px-2 py-1.5">Name</th>
+                    <th class="px-2 py-1.5">Date</th><th class="px-2 py-1.5 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>${rows}</tbody>
+              </table>
+            </div>
+          </div>
+        `;
+      }
+
+      function reportPreview() {
+        return `
+          <div id="report" class="report-paper shadow-lg rounded-lg mx-auto">
+            ${reportHeader()}${reportPatientInfo()}
+            ${reportSection('HEMATOLOGY (Cell Blood Count)', HEMATOLOGY, 'hematology')}
+            ${reportSection('BIOCHIMIE', BIOCHIMIE, 'biochimie')}
+            ${reportSerology()}${reportFooter()}
+          </div>
+        `;
+      }
+
+      function reportHeader() {
+        return `
+          <div class="report-header flex items-center justify-between gap-4 border-b-2 border-brand-600 pb-3">
+            <div class="flex items-center gap-3">
+              ${logoSvg(48)}
+              <div>
+                <h1 class="text-xl font-bold text-brand-700 leading-tight">Lab ផាន់ សុផុន</h1>
+                <p class="text-xs text-slate-600 leading-snug">ភូមិរលាំង ឃុំរំលេច ស្រុកស៊ីធរកណ្តាល ខេត្តព្រៃវែង</p>
+                <p class="text-xs text-slate-600 leading-snug">ទូរស័ព្ទទំនាក់ទំនងៈ 092946674 / 0719909457</p>
+              </div>
+            </div>
+            <div class="text-right">
+              <p class="text-sm font-semibold text-brand-700 uppercase tracking-wide">Laboratory Report</p>
+              <p class="text-[11px] text-slate-500">Blood Test Results</p>
+            </div>
+          </div>
+        `;
+      }
+
+      function reportPatientInfo() {
+        const fmtDate = state.date ? new Date(state.date + 'T00:00:00').toLocaleDateString('en-GB', { day:'2-digit', month:'2-digit', year:'numeric' }) : '';
+        return `
+          <div class="grid grid-cols-2 gap-x-6 gap-y-1.5 py-4 text-sm">
+            ${infoRow('កាលបរិច្ឆេទ / Date', fmtDate)}
+            ${infoRow('លេខកូដវិភាគ / Sample ID', state.sampleId)}
+            ${infoRow('ឈ្មោះ / Name', state.name)}
+            ${infoRow('អាយុ / Age', state.age ? state.age + ' ឆ្នាំ' : '')}
+            ${infoRow('ភេទ / Gender', state.gender)}
+            ${infoRow('ស្នើដោយ / Prescriber', state.prescriber)}
+          </div>
+        `;
+      }
+
+      function infoRow(label, value) {
+        return `
+          <div class="flex gap-2">
+            <span class="text-slate-500 font-medium whitespace-nowrap">${label}:</span>
+            <span class="font-semibold text-slate-800 border-b border-dotted border-slate-300 flex-1">${escapeHtml(value || '—')}</span>
+          </div>
+        `;
+      }
+
+      function reportSection(title, tests, group) {
+        const rows = tests.map(t => {
+          const v = state[group][t.key] ?? '';
+          const abn = v !== '' && isAbnormal(v, t.ref);
+          return `
+            <tr>
+              <td class="px-2 py-1">${t.name}</td>
+              <td class="px-2 py-1 text-center ${abn?'abnormal':''}">${v !== '' ? escapeHtml(v) : '—'}</td>
+              <td class="px-2 py-1 text-center">${t.unit}</td>
+              <td class="px-2 py-1 text-center">(${t.ref})</td>
+            </tr>
+          `;
+        }).join('');
+        return `
+          <div class="mt-4">
+            <h3 class="section-title">${title}</h3>
+            <table class="report-table">
+              <thead><tr><th>Test Name</th><th>Results</th><th>Unit</th><th>Reference Range</th></tr></thead>
+              <tbody>${rows}</tbody>
+            </table>
+          </div>
+        `;
+      }
+
+      function reportSerology() {
+        const rows = SEROLOGY.map(t => {
+          const v = state.serology[t.key] ?? '—';
+          const cls = v === 'Positive' ? 'positive' : (v === 'Negative' ? 'negative' : '');
+          return `
+            <tr>
+              <td class="px-2 py-1">${t.name}</td>
+              <td class="px-2 py-1 text-center ${cls}">${escapeHtml(v)}</td>
+              <td class="px-2 py-1 text-center text-slate-400">—</td>
+              <td class="px-2 py-1 text-center text-slate-400">Negative / Positive</td>
+            </tr>
+          `;
+        }).join('');
+        return `
+          <div class="mt-4">
+            <h3 class="section-title">SEROLOGY</h3>
+            <table class="report-table">
+              <thead><tr><th>Test Name</th><th>Results</th><th>Unit</th><th>Reference Range</th></tr></thead>
+              <tbody>${rows}</tbody>
+            </table>
+          </div>
+        `;
+      }
+
+      function reportFooter() {
+        const fmtDate = state.date ? new Date(state.date + 'T00:00:00').toLocaleDateString('en-GB', { day:'2-digit', month:'2-digit', year:'numeric' }) : '...........';
+        return `
+          <div class="report-footer mt-8 pt-4 border-t border-slate-200">
+            <div class="flex justify-between items-end text-sm">
+              <div class="text-slate-600">ថ្ងៃទី <span class="font-semibold border-b border-dotted border-slate-400 px-6">${escapeHtml(fmtDate)}</span></div>
+              <div class="text-center">
+                <p class="text-slate-600 mb-10">ហត្ថលេខា និងត្រា / Signature &amp; Stamp</p>
+                <div class="w-40 border-t border-slate-400 mx-auto"></div>
+              </div>
+            </div>
+            <p class="text-center text-[10px] text-slate-400 mt-6">អត្ថបទបញ្ជាក់: លទ្ធផលនេះស្ថិតនៅក្រោមការបកស្រាយរបស់វេជ្ជបណ្ឌិត។ — This report is valid only with signature and stamp.</p>
+          </div>
+        `;
+      }
+
+      // ===== Listeners =====
+      function attachListeners() {
+        const fields = [
+          ['f_date','date'],['f_name','name'],['f_age','age'],
+          ['f_gender','gender'],['f_prescriber','prescriber']
+        ];
+        fields.forEach(([id, key]) => {
+          const el = document.getElementById(id);
+          if (!el) return;
+          el.addEventListener('input', () => { state[key] = el.value; refreshReport(); });
+        });
+
+        document.querySelectorAll('[data-group][data-key]').forEach(el => {
+          const handler = () => {
+            const g = el.dataset.group, k = el.dataset.key;
+            state[g][k] = el.value;
+            refreshReport();
+            if (el.tagName === 'INPUT' && isAbnormal(el.value, getRef(g, k))) {
+              el.classList.add('abnormal-input');
+            } else {
+              el.classList.remove('abnormal-input');
+            }
+          };
+          el.addEventListener('input', handler);
+          el.addEventListener('change', handler);
+        });
+
+        document.getElementById('search')?.addEventListener('input', (e) => {
+          searchQuery = e.target.value;
+          const tableSection = document.getElementById('search').closest('section');
+          // re-render only the patient table
+          const tableHolder = tableSection.querySelectorAll('.bg-white.rounded-xl')[tableSection.querySelectorAll('.bg-white.rounded-xl').length - 1];
+          if (tableHolder) tableHolder.outerHTML = patientTable();
+          attachTableListeners();
+        });
+
+        document.getElementById('printBtn')?.addEventListener('click', () => window.print());
+
+        document.getElementById('saveBtn')?.addEventListener('click', savePatient);
+        document.getElementById('newBtn')?.addEventListener('click', newPatient);
+
+        attachTableListeners();
+      }
+
+      function attachTableListeners() {
+        document.querySelectorAll('[data-view]').forEach(btn => {
+          btn.addEventListener('click', () => viewPatient(btn.dataset.view));
+        });
+        document.querySelectorAll('[data-del]').forEach(btn => {
+          btn.addEventListener('click', () => deletePatient(btn.dataset.del));
+        });
+      }
+
+      function getRef(group, key) {
+        const arr = group === 'hematology' ? HEMATOLOGY : group === 'biochimie' ? BIOCHIMIE : [];
+        return arr.find(t => t.key === key)?.ref || '';
+      }
+
+      function refreshReport() {
+        const report = document.getElementById('report');
+        if (!report) return;
+        report.innerHTML =
+          reportHeader() + reportPatientInfo() +
+          reportSection('HEMATOLOGY (Cell Blood Count)', HEMATOLOGY, 'hematology') +
+          reportSection('BIOCHIMIE', BIOCHIMIE, 'biochimie') +
+          reportSerology() + reportFooter();
+      }
+
+      function savePatient() {
+        if (!state.name.trim()) {
+          alert('សូមបំពេញឈ្មោះអ្នកជំងឺ / Please enter the patient name first.');
+          return;
+        }
+        const db = loadDB();
+        const id = parseInt(state.sampleId);
+        const existingIdx = db.findIndex(p => parseInt(p.sampleId) === id);
+        const record = structuredClone(state);
+        if (existingIdx >= 0) {
+          db[existingIdx] = record;
+        } else {
+          db.push(record);
+        }
+        saveDB(db);
+        render();
+        flashSaveButton();
+      }
+
+      function flashSaveButton() {
+        const btn = document.getElementById('saveBtn');
+        if (!btn) return;
+        const orig = btn.textContent;
+        btn.textContent = 'Saved ✓';
+        btn.classList.add('bg-emerald-700');
+        setTimeout(() => { btn.textContent = orig; btn.classList.remove('bg-emerald-700'); }, 1200);
+      }
+
+      function newPatient() {
+        const db = loadDB();
+        state = blankForm(nextSampleId(db));
+        render();
+      }
+
+      function viewPatient(sampleId) {
+        const db = loadDB();
+        const p = db.find(x => String(x.sampleId) === String(sampleId));
+        if (!p) return;
+        applyFormToState(p);
+        render();
+      }
+
+      function deletePatient(sampleId) {
+        if (!confirm('Delete this patient record? This cannot be undone.')) return;
+        let db = loadDB();
+        db = db.filter(x => String(x.sampleId) !== String(sampleId));
+        saveDB(db);
+        if (String(state.sampleId) === String(sampleId)) {
+          state = blankForm(nextSampleId(db));
+        }
+        render();
+      }
+
+      // ===== Init =====
+      (function init() {
+        const db = loadDB();
+        state = blankForm(nextSampleId(db));
+        render();
+      })();
+    </script>
+  </body>
+</html>
